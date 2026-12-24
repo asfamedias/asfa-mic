@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ASFA MEDIA Voice Recorder</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      background: #0f172a; color: #f8fafc; padding: 20px;
+    }
+    .card {
+      width: 100%; max-width: 340px; background: #1e293b; border: 1px solid #334155;
+      border-radius: 18px; padding: 26px 22px; text-align: center;
+      box-shadow: 0 20px 45px rgba(0,0,0,.45);
+    }
+    .brand { font-weight: 800; letter-spacing: .8px; color: #f43f5e; font-size: 13px; margin-bottom: 6px; }
+    h1 { margin: 0 0 8px; font-size: 20px; }
+    p { margin: 0 0 20px; font-size: 13px; color: #cbd5e1; line-height: 1.45; }
+    button {
+      width: 100%; border: 0; border-radius: 12px; padding: 14px 18px;
+      font-size: 15px; font-weight: 700; cursor: pointer; transition: .15s;
+    }
+    #recBtn { background: #8B1E2D; color: #fff; }
+    #recBtn.recording { background: #dc2626; animation: pulse 1.2s infinite; }
+    #status { margin-top: 14px; font-size: 12px; color: #94a3b8; min-height: 18px; }
+    @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.03); } }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="brand">ASFA MEDIA</div>
+    <h1>Voice Recorder</h1>
+    <p>Tap Start, speak your note or quotation request, then tap Stop &amp; Send.</p>
+    <button id="recBtn" type="button">Start Recording</button>
+    <div id="status">Ready</div>
+  </div>
+  <script>
+    let mediaRecorder = null;
+    let chunks = [];
+    let isRecording = false;
+    const btn = document.getElementById("recBtn");
+    const statusEl = document.getElementById("status");
+
+    btn.addEventListener("click", async () => {
+      if (!isRecording) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          chunks = [];
+          mediaRecorder = new MediaRecorder(stream);
+          mediaRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+          mediaRecorder.onstop = () => {
+            stream.getTracks().forEach(t => t.stop());
+            const mimeType = mediaRecorder.mimeType || "audio/webm";
+            const blob = new Blob(chunks, { type: mimeType });
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              const base64 = String(reader.result || "").split(",")[1] || "";
+              if (window.opener) {
+                window.opener.postMessage({ type: "ASFA_MIC_AUDIO", base64, mimeType }, "*");
+              }
+              statusEl.textContent = "Sent to ASFA MEDIA!";
+              setTimeout(() => window.close(), 350);
+            };
+            reader.readAsDataURL(blob);
+          };
+          mediaRecorder.start();
+          isRecording = true;
+          btn.textContent = "Stop & Send";
+          btn.classList.add("recording");
+          statusEl.textContent = "Listening...";
+        } catch (err) {
+          statusEl.textContent = "Microphone blocked: " + (err.message || err);
+        }
+      } else {
+        isRecording = false;
+        btn.classList.remove("recording");
+        btn.textContent = "Sending...";
+        btn.disabled = true;
+        if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+      }
+    });
+  </script>
+</body>
+</html>
