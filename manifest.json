@@ -1,0 +1,23 @@
+{
+  "name": "ASFA MEDIA",
+  "short_name": "ASFA MEDIA",
+  "description": "ASFA MEDIA Workspace — Quotations, GST, Clients, Vendors & ASFA Assist AI",
+  "start_url": "./app.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#8E1B2B",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

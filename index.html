@@ -58,6 +58,10 @@
       <button id="restartBtn" class="btn-sec" type="button">Restart Recording</button>
       <button id="cancelBtn" class="btn-sec" type="button">Cancel &amp; Close</button>
     </div>
+    <div id="fallbackRow" style="display:none;margin-top:10px;gap:8px;grid-template-columns:1fr 1fr;">
+      <button id="shareAudioBtn" class="btn-sec" type="button">Share Audio</button>
+      <button id="saveAudioBtn" class="btn-sec" type="button">Save File</button>
+    </div>
     <div id="status">Ready</div>
   </div>
   <script>
@@ -85,7 +89,10 @@
 
     function pickMimeType() {
       if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") return "";
-      const cands = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4;codecs=mp4a.40.2", "audio/mp4", "audio/ogg;codecs=opus"];
+      const isIos = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const cands = isIos
+        ? ["audio/mp4", "audio/mp4;codecs=mp4a.40.2", "audio/webm", "audio/ogg;codecs=opus"]
+        : ["audio/webm;codecs=opus", "audio/webm", "audio/mp4;codecs=mp4a.40.2", "audio/mp4", "audio/ogg;codecs=opus"];
       for (let i = 0; i < cands.length; i++) if (MediaRecorder.isTypeSupported(cands[i])) return cands[i];
       return "";
     }
@@ -137,10 +144,35 @@
               statusEl.textContent = "Sent to ASFA MEDIA!";
               setTimeout(() => window.close(), 350);
             } else {
-              statusEl.textContent = "Window lost link to ASFA MEDIA. Close this tab and retry.";
+              // iOS Home Screen standalone sometimes drops window.opener — offer Share & Save File instead of dead-ending!
+              const ext = mimeType.indexOf("mp4") !== -1 ? "m4a" : (mimeType.indexOf("ogg") !== -1 ? "ogg" : "webm");
+              const fileName = "asfa_voice_" + Date.now() + "." + ext;
+              const fbRow = document.getElementById("fallbackRow");
+              const shareBtn = document.getElementById("shareAudioBtn");
+              const saveBtn = document.getElementById("saveAudioBtn");
+              statusEl.textContent = "Saved take! On iPhone Home Screen, tap Save File (or Share), then tap Upload Audio in ASFA MEDIA.";
+              if (fbRow) fbRow.style.display = "grid";
+              if (saveBtn) {
+                saveBtn.onclick = () => {
+                  const a = document.createElement("a");
+                  a.href = URL.createObjectURL(blob);
+                  a.download = fileName;
+                  a.click();
+                };
+              }
+              if (shareBtn) {
+                shareBtn.onclick = async () => {
+                  try {
+                    const f = new File([blob], fileName, { type: mimeType });
+                    if (navigator.canShare && navigator.canShare({ files: [f] })) {
+                      await navigator.share({ files: [f], title: "ASFA Voice Note" });
+                    } else if (saveBtn) { saveBtn.click(); }
+                  } catch (se) {}
+                };
+              }
               btn.disabled = false;
-              btn.textContent = "Close Window";
-              btn.onclick = () => window.close();
+              btn.textContent = "Record Again";
+              btn.onclick = () => { if (fbRow) fbRow.style.display = "none"; beginRecording(); };
             }
           };
           reader.readAsDataURL(blob);
