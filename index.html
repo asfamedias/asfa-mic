@@ -8,36 +8,56 @@
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body {
       margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-      background: #0f172a; color: #f8fafc; padding: 20px;
+      background: #0b101b; color: #f8fafc; padding: 20px;
     }
     .card {
-      width: 100%; max-width: 350px; background: #1e293b; border: 1px solid #334155;
+      width: 100%; max-width: 360px; background: #151e30; border: 1px solid #26344d;
       border-radius: 18px; padding: 24px 20px; text-align: center;
       box-shadow: 0 20px 45px rgba(0,0,0,.45);
     }
-    .brand { font-weight: 800; letter-spacing: .8px; color: #fb7185; font-size: 12px; margin-bottom: 6px; }
-    h1 { margin: 0 0 6px; font-size: 20px; }
-    p { margin: 0 0 18px; font-size: 13px; color: #cbd5e1; line-height: 1.45; }
-    #timer { font-size: 24px; font-weight: 800; letter-spacing: 1px; margin: 0 0 14px; color: #f8fafc; display: none; }
+    .brand { font-weight: 800; letter-spacing: .8px; color: #f43f5e; font-size: 12px; margin-bottom: 6px; }
+    .mic-icon-wrap {
+      width: 56px; height: 56px; border-radius: 50%; margin: 6px auto 12px auto;
+      background: rgba(142,27,43,0.18); border: 1.5px solid #8E1B2B; color: #fb7185;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .mic-icon-wrap.recording { background: #dc2626; border-color: #ef4444; color: #fff; animation: pulse 1.1s infinite; }
+    h1 { margin: 0 0 6px; font-size: 19px; }
+    p { margin: 0 0 16px; font-size: 13px; color: #94a3b8; line-height: 1.45; }
+    #timer { font-size: 26px; font-weight: 800; letter-spacing: 1px; margin: 0 0 14px; color: #f8fafc; display: none; font-variant-numeric: tabular-nums; }
     button {
-      width: 100%; border: 0; border-radius: 12px; padding: 13px 16px;
-      font-size: 15px; font-weight: 700; cursor: pointer; transition: .15s;
+      width: 100%; border: 0; border-radius: 11px; padding: 12px 16px;
+      font-size: 14.5px; font-weight: 700; cursor: pointer; transition: .15s;
     }
     #recBtn { background: #8E1B2B; color: #fff; }
-    #recBtn.recording { background: #dc2626; animation: pulse 1.2s infinite; }
-    #cancelBtn { margin-top: 10px; background: transparent; color: #cbd5e1; border: 1px solid #475569; font-size: 13px; padding: 9px 14px; }
+    #recBtn.recording { background: #059669; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .btn-sec { background: #1c273d; color: #e2e8f0; border: 1px solid #344767; font-size: 13px; padding: 10px 12px; }
+    .btn-sec:hover { background: #24324d; }
+    #restartBtn { display: none; }
     #status { margin-top: 14px; font-size: 12px; color: #94a3b8; min-height: 18px; line-height: 1.4; }
-    @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.03); } }
+    @keyframes pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
   </style>
 </head>
 <body>
   <div class="card">
     <div class="brand">ASFA MEDIA</div>
+    <div class="mic-icon-wrap" id="micBadge">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+        <line x1="12" y1="19" x2="12" y2="23"/>
+        <line x1="8" y1="23" x2="16" y2="23"/>
+      </svg>
+    </div>
     <h1>Voice Recorder</h1>
     <p id="hintText">Tap Start, speak your note or request, then tap Stop &amp; Send.</p>
     <div id="timer">00:00</div>
     <button id="recBtn" type="button">Start Recording</button>
-    <button id="cancelBtn" type="button">Cancel &amp; Close</button>
+    <div class="row-2" id="subRow" style="grid-template-columns:1fr;">
+      <button id="restartBtn" class="btn-sec" type="button">Restart Recording</button>
+      <button id="cancelBtn" class="btn-sec" type="button">Cancel &amp; Close</button>
+    </div>
     <div id="status">Ready</div>
   </div>
   <script>
@@ -45,32 +65,28 @@
     let activeStream = null;
     let chunks = [];
     let isRecording = false;
-    let isCancelled = false;
+    let stopMode = "send"; // "send" | "cancel" | "restart"
     let timerId = null;
     let seconds = 0;
 
     const params = new URLSearchParams(window.location.search);
     const target = params.get("target") || "assist";
     const btn = document.getElementById("recBtn");
+    const restartBtn = document.getElementById("restartBtn");
     const cancelBtn = document.getElementById("cancelBtn");
+    const subRow = document.getElementById("subRow");
+    const micBadge = document.getElementById("micBadge");
     const statusEl = document.getElementById("status");
     const timerEl = document.getElementById("timer");
     const hintEl = document.getElementById("hintText");
-    if (target === "calendar") hintEl.textContent = "Speak your meeting, date, time, company & location.";
+
+    if (target === "calendar" || target === "schedule") hintEl.textContent = "Speak what happened or needs to be scheduled (display, meeting, vendor search, quote).";
     else if (target === "whatsapp") hintEl.textContent = "Speak your WhatsApp note, inquiry, or reply.";
 
     function pickMimeType() {
       if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") return "";
-      const candidates = [
-        "audio/webm;codecs=opus",
-        "audio/webm",
-        "audio/mp4;codecs=mp4a.40.2",
-        "audio/mp4",
-        "audio/ogg;codecs=opus"
-      ];
-      for (let i = 0; i < candidates.length; i++) {
-        if (MediaRecorder.isTypeSupported(candidates[i])) return candidates[i];
-      }
+      const cands = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4;codecs=mp4a.40.2", "audio/mp4", "audio/ogg;codecs=opus"];
+      for (let i = 0; i < cands.length; i++) if (MediaRecorder.isTypeSupported(cands[i])) return cands[i];
       return "";
     }
 
@@ -83,76 +99,98 @@
     }
 
     function formatTime(sec) {
-      const m = String(Math.floor(sec / 60)).padStart(2, "0");
-      const s = String(sec % 60).padStart(2, "0");
-      return m + ":" + s;
+      return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0");
     }
 
-    cancelBtn.addEventListener("click", () => {
-      isCancelled = true;
-      isRecording = false;
-      try { if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop(); } catch (e) {}
-      stopTracks();
-      window.close();
-    });
+    async function beginRecording() {
+      try {
+        stopMode = "send";
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          statusEl.textContent = "Microphone API unavailable on this browser.";
+          return;
+        }
+        activeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        chunks = [];
+        const chosenMime = pickMimeType();
+        mediaRecorder = chosenMime ? new MediaRecorder(activeStream, { mimeType: chosenMime }) : new MediaRecorder(activeStream);
 
-    btn.addEventListener("click", async () => {
-      if (!isRecording) {
-        try {
-          isCancelled = false;
-          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            statusEl.textContent = "Microphone API unavailable on this browser.";
+        mediaRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+        mediaRecorder.onstop = () => {
+          const mode = stopMode;
+          stopTracks();
+          isRecording = false;
+          micBadge.classList.remove("recording");
+          if (mode === "cancel") { window.close(); return; }
+          if (mode === "restart") {
+            chunks = [];
+            statusEl.textContent = "Restarting fresh take...";
+            beginRecording();
             return;
           }
-          activeStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          chunks = [];
-          const chosenMime = pickMimeType();
-          mediaRecorder = chosenMime
-            ? new MediaRecorder(activeStream, { mimeType: chosenMime })
-            : new MediaRecorder(activeStream);
+          const mimeType = (mediaRecorder && mediaRecorder.mimeType) || chosenMime || "audio/mp4";
+          const blob = new Blob(chunks, { type: mimeType });
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            const base64 = String(reader.result || "").split(",")[1] || "";
+            if (window.opener && !window.opener.closed) {
+              window.opener.postMessage({ type: "ASFA_MIC_AUDIO", base64, mimeType, target }, "*");
+              statusEl.textContent = "Sent to ASFA MEDIA!";
+              setTimeout(() => window.close(), 350);
+            } else {
+              statusEl.textContent = "Window lost link to ASFA MEDIA. Close this tab and retry.";
+              btn.disabled = false;
+              btn.textContent = "Close Window";
+              btn.onclick = () => window.close();
+            }
+          };
+          reader.readAsDataURL(blob);
+        };
 
-          mediaRecorder.ondataavailable = e => {
-            if (e.data && e.data.size > 0) chunks.push(e.data);
-          };
-          mediaRecorder.onstop = () => {
-            stopTracks();
-            if (isCancelled) return;
-            const mimeType = mediaRecorder.mimeType || chosenMime || "audio/mp4";
-            const blob = new Blob(chunks, { type: mimeType });
-            const reader = new FileReader();
-            reader.onloadend = () => {
-              const base64 = String(reader.result || "").split(",")[1] || "";
-              if (window.opener && !window.opener.closed) {
-                window.opener.postMessage({ type: "ASFA_MIC_AUDIO", base64, mimeType, target }, "*");
-                statusEl.textContent = "Sent to ASFA MEDIA!";
-                setTimeout(() => window.close(), 350);
-              } else {
-                statusEl.textContent = "Window lost link to ASFA MEDIA. Close this tab and use Upload Audio or keyboard mic.";
-                btn.disabled = false;
-                btn.textContent = "Close Window";
-                btn.onclick = () => window.close();
-              }
-            };
-            reader.readAsDataURL(blob);
-          };
-          mediaRecorder.start();
-          isRecording = true;
-          seconds = 0;
-          timerEl.textContent = "00:00";
-          timerEl.style.display = "block";
-          timerId = setInterval(() => { seconds++; timerEl.textContent = formatTime(seconds); }, 1000);
-          btn.textContent = "Stop & Send";
-          btn.classList.add("recording");
-          statusEl.textContent = "Listening...";
-        } catch (err) {
-          stopTracks();
-          statusEl.textContent = "Microphone blocked: " + (err && err.message ? err.message : err);
-        }
-      } else {
+        mediaRecorder.start();
+        isRecording = true;
+        seconds = 0;
+        timerEl.textContent = "00:00";
+        timerEl.style.display = "block";
+        timerId = setInterval(() => { seconds++; timerEl.textContent = formatTime(seconds); }, 1000);
+        btn.disabled = false;
+        btn.textContent = "Stop & Send";
+        btn.classList.add("recording");
+        micBadge.classList.add("recording");
+        restartBtn.style.display = "block";
+        subRow.style.gridTemplateColumns = "1fr 1fr";
+        statusEl.textContent = "Listening... (tap Restart to redo)";
+      } catch (err) {
+        stopTracks();
         isRecording = false;
+        statusEl.textContent = "Microphone blocked: " + (err && err.message ? err.message : err);
+      }
+    }
+
+    restartBtn.addEventListener("click", () => {
+      if (!isRecording || !mediaRecorder) return;
+      stopMode = "restart";
+      mediaRecorder.stop();
+    });
+
+    cancelBtn.addEventListener("click", () => {
+      stopMode = "cancel";
+      if (isRecording && mediaRecorder && mediaRecorder.state !== "inactive") {
+        try { mediaRecorder.stop(); } catch (e) { stopTracks(); window.close(); }
+      } else {
+        stopTracks();
+        window.close();
+      }
+    });
+
+    btn.addEventListener("click", () => {
+      if (!isRecording) {
+        beginRecording();
+      } else {
+        stopMode = "send";
         btn.classList.remove("recording");
         btn.textContent = "Sending...";
         btn.disabled = true;
+        restartBtn.style.display = "none";
         if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
       }
     });
